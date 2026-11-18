@@ -4,7 +4,13 @@ import { requireUser } from '@/lib/auth'
 
 function money(v:any){return Number(v||0).toLocaleString('en-US',{style:'currency',currency:'USD'})}
 function basis(v:string){return ({lump_sum:'LUMP SUM / STIPULATED SUM',time_and_materials:'TIME & MATERIALS (T&M)',hybrid_allowance_tm:'HYBRID — ALLOWANCES + T&M',unit_price:'UNIT PRICE',cost_plus:'COST PLUS FEE',gmp:'GUARANTEED MAXIMUM PRICE (GMP)',not_to_exceed:'NOT-TO-EXCEED (NTE)'} as any)[v]||v}
-function customerName(c:any){return c?.company_name||[c?.first_name,c?.last_name].filter(Boolean).join(' ')||'Client'}
+function customerName(c:any, contact?:string){
+  const company=String(c?.company_name||'').trim()
+  const personal=[c?.first_name,c?.last_name].map((v:any)=>String(v||'').trim()).filter(Boolean).join(' ')
+  const proposalContact=String(contact||'').trim()
+  const valid=(value:string)=>value && !/^(client|customer)$/i.test(value)
+  return (valid(company)&&company)||(valid(personal)&&personal)||(valid(proposalContact)&&proposalContact)||''
+}
 function lines(t:any){return String(t||'').split('\n').map((x:string)=>x.trim()).filter(Boolean)}
 function allowanceBase(i:any){return Number(i.quantity||0)*Number(i.unit_price||0)}
 function allowanceMarkup(i:any){return allowanceBase(i)*Number(i.allowance_markup_pct||0)/100}
@@ -18,6 +24,9 @@ export default async function ProposalPrint({params}:{params:Promise<{id:string}
   const {data:company}=await supabase.from('company_settings').select('*').limit(1).maybeSingle()
   const project=Array.isArray(p.projects)?p.projects[0]:p.projects
   const customer=Array.isArray(p.customers)?p.customers[0]:p.customers
+  const preparedForName=customerName(customer,p.client_contact)
+  const contactName=String(p.client_contact||'').trim()
+  const showContact=contactName && !/^(client|customer)$/i.test(contactName) && contactName.toLowerCase()!==preparedForName.toLowerCase()
   const sections=[...(p.commercial_proposal_csi_sections||[])].sort((a:any,b:any)=>a.sort_order-b.sort_order)
   const items=[...(p.commercial_proposal_items||[])].sort((a:any,b:any)=>a.sort_order-b.sort_order)
   const laborRates=[...(p.commercial_proposal_labor_rates||[])].sort((a:any,b:any)=>a.sort_order-b.sort_order)
@@ -54,7 +63,7 @@ export default async function ProposalPrint({params}:{params:Promise<{id:string}
   return <main className="commercial-proposal-print">
     <header className="proposal-print-header"><div className="proposal-print-brand"><Image src="/ntg-logo.png" alt="Nevada Tile & Granite" width={74} height={74}/><div><h1>Nevada Tile & Granite</h1><p>{company?.address}</p><p>{company?.phone} · {company?.email}</p><p>C-19 #{company?.license_c19} · C-20 #{company?.license_c20}</p></div></div><div className="proposal-print-id"><strong>COMMERCIAL PROPOSAL</strong><span>{p.proposal_number}</span></div></header>
     <section className="proposal-print-title"><span>{basis(p.pricing_basis)}</span><h2>{p.title}</h2><p>{project?.project_name}</p></section>
-    <section className="proposal-meta-grid"><div><span>Prepared For</span><strong>{customerName(customer)}</strong><p>{p.client_contact||''}</p><p>{p.client_email||customer?.email||''}</p></div><div><span>Project</span><strong>{project?.project_number} · {project?.project_name}</strong><p>{project?.project_address||''}</p></div><div><span>Proposal</span><p><b>Date</b> {p.proposal_date}</p><p><b>Valid Through</b> {p.valid_until||'—'}</p><p><b>Prepared By</b> {p.estimator||'Kevin Melendez'}</p></div></section>
+    <section className="proposal-meta-grid"><div><span>Prepared For</span><strong>{preparedForName||'—'}</strong>{showContact?<p>{contactName}</p>:null}<p>{p.client_email||customer?.email||''}</p></div><div><span>Project</span><strong>{project?.project_number} · {project?.project_name}</strong><p>{project?.project_address||''}</p></div><div><span>Proposal</span><p><b>Date</b> {p.proposal_date}</p><p><b>Valid Through</b> {p.valid_until||'—'}</p><p><b>Prepared By</b> {p.estimator||'Kevin Melendez'}</p></div></section>
 
     {p.executive_summary?<section className="proposal-print-section"><h3>Proposal Summary</h3><p className="preserve-lines">{p.executive_summary}</p></section>:null}
     {tmLike&&p.show_estimated_project_cost!==false&&budgetEstimate>0?<section className="proposal-print-section proposal-budget-estimate"><h3>Estimated Project Cost — Budgetary</h3><div className="proposal-budget-amount">{money(budgetEstimate)}</div><table className="proposal-price-table proposal-budget-breakdown proposal-table-budget"><tbody><tr><td>Estimated Union Labor</td><td>{totalEstimatedLaborHours.toLocaleString()} estimated hours</td><td>{money(projectedLaborBilling)}</td></tr>{allowanceTotal>0?<tr><td>Material Allowances</td><td>Including stated allowance markups</td><td>{money(allowanceTotal)}</td></tr>:null}{regularBase>0?<tr><td>Other Proposal Pricing</td><td>Non-allowance proposal items</td><td>{money(regularBase)}</td></tr>:null}{Math.abs(estimatedAdjustment)>0.009?<tr><td>Budget Adjustment / Other</td><td>Manual estimated-project-cost adjustment</td><td>{money(estimatedAdjustment)}</td></tr>:null}</tbody><tfoot><tr><td colSpan={2}>ESTIMATED PROJECT COST</td><td>{money(budgetEstimate)}</td></tr></tfoot></table><p className="preserve-lines">{p.estimated_project_cost_notes||'Estimated project cost is provided for budgeting purposes only. Final compensation will be based on actual authorized T&M labor, approved costs, applicable markups, and allowance reconciliation under the agreement.'}</p></section>:null}
