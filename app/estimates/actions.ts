@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/auth'
+import { capturePreparerName } from '@/lib/prepared-by'
 import { ntgToday } from '@/lib/ntg-date'
 
 function text(formData: FormData, key: string) {
@@ -15,7 +16,8 @@ function money(formData: FormData, key: string) {
 }
 
 export async function createEstimate(formData: FormData) {
-  const { supabase, user } = await requireUser()
+  const session = await requireUser()
+  const { supabase, user } = session
   const projectId = text(formData, 'project_id')
   if (!projectId) throw new Error('Project is required.')
 
@@ -26,6 +28,7 @@ export async function createEstimate(formData: FormData) {
     .single()
   if (projectError) throw new Error(projectError.message)
 
+  const preparerName = await capturePreparerName(session, formData)
   const { data, error } = await supabase.from('estimates').insert({
     project_id: projectId,
     customer_id: project.customer_id,
@@ -36,6 +39,7 @@ export async function createEstimate(formData: FormData) {
     notes: text(formData, 'notes'),
     sales_tax_rate: money(formData, 'sales_tax_rate'),
     created_by: user.id,
+    prepared_by_name: preparerName,
   }).select('id,estimate_number').single()
 
   if (error) throw new Error(error.message)

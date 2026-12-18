@@ -3,12 +3,14 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/auth'
+import { capturePreparerName } from '@/lib/prepared-by'
 
 function text(fd: FormData, key: string) { const v = fd.get(key); return typeof v === 'string' ? v.trim() : '' }
 function num(fd: FormData, key: string) { const n = Number(text(fd,key) || 0); return Number.isFinite(n) ? n : 0 }
 
 export async function createCommercialProposal(fd: FormData) {
-  const { supabase, user } = await requireUser()
+  const session = await requireUser()
+  const { supabase, user } = session
   const projectId = text(fd,'project_id')
   const { data: project } = await supabase.from('projects').select('id,customer_id,project_name,project_address').eq('id',projectId).maybeSingle()
   if (!project) throw new Error('Project not found')
@@ -29,6 +31,7 @@ export async function createCommercialProposal(fd: FormData) {
   }
   const selectedScope = scopeConfig[proposalScopeType] || scopeConfig.tile_and_stone
   const autoTitle = selectedScope.title
+  const preparerName = await capturePreparerName(session, fd)
   const { data: proposal, error } = await supabase.from('commercial_proposals').insert({
     project_id: project.id,
     customer_id: project.customer_id,
@@ -39,6 +42,7 @@ export async function createCommercialProposal(fd: FormData) {
     proposal_scope_type: proposalScopeType,
     separate_trade_sheets: separateTradeSheets,
     title: text(fd,'title') || autoTitle,
+    estimator: preparerName, prepared_by_name: preparerName,
     payment_terms: settings?.default_payment_terms || '', inclusions: settings?.default_inclusions || '', exclusions: settings?.default_exclusions || '',
     clarifications: settings?.default_clarifications || '', schedule_text: settings?.default_schedule_text || '', warranty_text: settings?.default_warranty_text || '',
     insurance_bonding: settings?.default_insurance_bonding || '', closeout_text: settings?.default_closeout_text || '', created_by:user.id,

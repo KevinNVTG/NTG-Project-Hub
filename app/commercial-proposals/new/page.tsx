@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import { AppShell } from '@/components/app-shell'
 import { requireUser } from '@/lib/auth'
+import { currentPreparerName } from '@/lib/prepared-by'
 import { createCommercialProposal } from '../actions'
 
 export default async function NewCommercialProposal() {
-  const { supabase } = await requireUser()
+  const session = await requireUser()
+  const { supabase } = session
+  const preparerName = await currentPreparerName(session)
   const { data: projectRows } = await supabase
     .from('projects')
     .select('id,project_number,project_name,project_type,customers(company_name,first_name,last_name)')
@@ -28,6 +31,7 @@ export default async function NewCommercialProposal() {
       </div>
       <div className="card proposal-create-card">
         <form action={createCommercialProposal} className="proposal-create-grid">
+          <div className="field"><label htmlFor="preparer-name">Prepared by</label><input id="preparer-name" name={preparerName ? undefined : "preparer_name"} defaultValue={preparerName} readOnly={Boolean(preparerName)} required={!preparerName} maxLength={100} autoComplete="name" />{!preparerName ? <small>Enter your full name once to set up your account for future documents.</small> : null}</div>
           <div className="field proposal-project-field">
             <label>Project</label>
             <select name="project_id" required defaultValue="">
